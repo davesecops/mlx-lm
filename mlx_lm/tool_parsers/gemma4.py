@@ -15,7 +15,7 @@ _GEMMA4_STR = r'<\|"\|>(?:(?!<\|"\|>)[\s\S])*?<\|"\|>'
 #   <|"|>...<|"|>   – a complete string literal (braces inside are ignored)
 #   (?2)            – recursively balanced nested brace group
 _tool_call_regex = re.compile(
-    r"call:([\w-]+)(\{(?:[^{}<]|<(?!\|\"\|>)|" + _GEMMA4_STR + r"|(?2))*\})",
+    r"call:([\w.-]+)(\{(?:[^{}<]|<(?!\|\"\|>)|" + _GEMMA4_STR + r"|(?2))*\})",
     re.DOTALL,
 )
 
@@ -34,11 +34,12 @@ def _gemma4_args_to_json(text: str) -> str:
 
     # Extract <|"|>-delimited strings and replace with placeholders
     text = re.sub(r'<\|"\|>(.*?)<\|"\|>', _capture, text, flags=re.DOTALL)
-    # Quote bare keys
-    text = re.sub(r"(?<=[{,])(\w+):", r'"\1":', text)
-    # Restore captured strings as properly escaped JSON strings
-    for i, s in enumerate(strings):
-        text = text.replace(f"\x00{i}\x00", json.dumps(s))
+    # Quote bare keys (allowing optional whitespace and hyphenated/dotted keys)
+    text = re.sub(r"(?<=[{,])(\s*)([\w.-]+)\s*:", r'\1"\2":', text)
+    # Restore captured strings as properly escaped JSON strings (single pass)
+    text = re.sub(
+        r"\x00(\d+)\x00", lambda m: json.dumps(strings[int(m.group(1))]), text
+    )
 
     return text
 

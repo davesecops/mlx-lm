@@ -397,6 +397,28 @@ class TestToolParsing(unittest.TestCase):
         self.assertEqual(tool_call["arguments"]["action"], "create")
         self.assertIn("{", tool_call["arguments"]["content"])
 
+        # Dotted (namespaced) function name (e.g. BFCL / MCP style)
+        test_case = "call:math.factorial{n:5}"
+        tool_call = gemma4.parse_tool_call(test_case, None)
+        self.assertEqual(tool_call["name"], "math.factorial")
+        self.assertEqual(tool_call["arguments"], {"n": 5})
+
+        # Multiple parallel dotted and hyphenated tool calls with nested args
+        test_case = (
+            'call:ecology_data.precipitation_stats{region:<|"|>pnw<|"|>,year:2025}'
+            'call:mcp-server.run_query{options:{max-rows:10, user.id:<|"|>u1<|"|>}}'
+        )
+        tool_calls = gemma4.parse_tool_call(test_case, None)
+        self.assertIsInstance(tool_calls, list)
+        self.assertEqual(len(tool_calls), 2)
+        self.assertEqual(tool_calls[0]["name"], "ecology_data.precipitation_stats")
+        self.assertEqual(tool_calls[0]["arguments"], {"region": "pnw", "year": 2025})
+        self.assertEqual(tool_calls[1]["name"], "mcp-server.run_query")
+        self.assertEqual(
+            tool_calls[1]["arguments"],
+            {"options": {"max-rows": 10, "user.id": "u1"}},
+        )
+
     def test_mistral(self):
         # Single call with trailing natural-language text.
         test_case = 'get_weather[ARGS]{"city": "Paris"}\n\nLet me check that.'
