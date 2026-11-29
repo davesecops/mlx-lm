@@ -419,6 +419,39 @@ class TestToolParsing(unittest.TestCase):
             {"options": {"max-rows": 10, "user.id": "u1"}},
         )
 
+        # Bare keys that are not identifiers ($-prefixed, @-prefixed, spaced)
+        test_case = (
+            'call:search{$filter:<|"|>price lt 10<|"|>,$top:5,'
+            '@type:<|"|>Product<|"|>,first name:<|"|>Ada<|"|>}'
+        )
+        tool_call = gemma4.parse_tool_call(test_case, None)
+        self.assertEqual(tool_call["name"], "search")
+        self.assertEqual(
+            tool_call["arguments"],
+            {
+                "$filter": "price lt 10",
+                "$top": 5,
+                "@type": "Product",
+                "first name": "Ada",
+            },
+        )
+
+        # Non-identifier keys nested inside objects and arrays
+        test_case = "call:query{options:{$set:{@id:1}},rows:[{a/b:1},{c d:2}]}"
+        tool_call = gemma4.parse_tool_call(test_case, None)
+        self.assertEqual(
+            tool_call["arguments"],
+            {"options": {"$set": {"@id": 1}}, "rows": [{"a/b": 1}, {"c d": 2}]},
+        )
+
+        # Array items and literals are not mistaken for keys
+        test_case = 'call:f{a:[1,2.5,true],b:null,c:[<|"|>x, y: z<|"|>]}'
+        tool_call = gemma4.parse_tool_call(test_case, None)
+        self.assertEqual(
+            tool_call["arguments"],
+            {"a": [1, 2.5, True], "b": None, "c": ["x, y: z"]},
+        )
+
     def test_mistral(self):
         # Single call with trailing natural-language text.
         test_case = 'get_weather[ARGS]{"city": "Paris"}\n\nLet me check that.'

@@ -34,8 +34,14 @@ def _gemma4_args_to_json(text: str) -> str:
 
     # Extract <|"|>-delimited strings and replace with placeholders
     text = re.sub(r'<\|"\|>(.*?)<\|"\|>', _capture, text, flags=re.DOTALL)
-    # Quote bare keys (allowing optional whitespace and hyphenated/dotted keys)
-    text = re.sub(r"(?<=[{,])(\s*)([\w.-]+)\s*:", r'\1"\2":', text)
+    # Quote bare keys. String values are placeholders at this point, so a key is
+    # any run of non-structural characters before the colon (max-rows, user.id,
+    # $filter, @type, first name), with optional surrounding whitespace.
+    text = re.sub(
+        r'(?<=[{,])(\s*)([^\s:,{}\[\]\x00"]+(?: +[^\s:,{}\[\]\x00"]+)*)\s*:',
+        lambda m: m.group(1) + json.dumps(m.group(2)) + ":",
+        text,
+    )
     # Restore captured strings as properly escaped JSON strings (single pass)
     text = re.sub(
         r"\x00(\d+)\x00", lambda m: json.dumps(strings[int(m.group(1))]), text
